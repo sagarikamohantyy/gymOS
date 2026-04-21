@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>GymOS Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:'Segoe UI',sans-serif;background:#f0f2f5;color:#1a1a2e}
+    header{background:linear-gradient(135deg,#16213e,#0f3460);color:#fff;padding:16px 32px;display:flex;align-items:center;justify-content:space-between}
+    header h1{font-size:1.5rem;letter-spacing:1px}
+    header span{font-size:.85rem;opacity:.8}
+    .container{max-width:1280px;margin:24px auto;padding:0 20px}
+    .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;margin-bottom:24px}
+    .card{background:#fff;border-radius:12px;padding:20px;box-shadow:0 2px 8px rgba(0,0,0,.07)}
+    .card .label{font-size:.75rem;text-transform:uppercase;letter-spacing:.5px;color:#888;margin-bottom:6px}
+    .card .value{font-size:2rem;font-weight:700;color:#0f3460}
+    .card .sub{font-size:.8rem;color:#aaa;margin-top:4px}
+    .card.warn .value{color:#e94560}
+    .card.ok .value{color:#22c55e}
+    .charts{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:24px}
+    .chart-box{background:#fff;border-radius:12px;padding:20px;box-shadow:0 2px 8px rgba(0,0,0,.07)}
+    .chart-box h3{font-size:.9rem;font-weight:600;color:#333;margin-bottom:16px}
+    .tables{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+    table{width:100%;border-collapse:collapse;font-size:.85rem}
+    th{background:#f7f8fc;padding:10px 12px;text-align:left;font-weight:600;color:#555;border-bottom:2px solid #eee}
+    td{padding:10px 12px;border-bottom:1px solid #f0f0f0}
+    tr:last-child td{border-bottom:none}
+    @media(max-width:768px){.charts,.tables{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<header>
+  <h1>🏋️ GymOS Dashboard</h1>
+  <span>Welcome, {{ user.full_name }} ({{ user.role }})</span>
+</header>
+<div class="container">
+  <div class="cards">
+    <div class="card ok">
+      <div class="label">Active Members</div>
+      <div class="value">{{ stats.total_active }}</div>
+    </div>
+    <div class="card warn">
+      <div class="label">Expired</div>
+      <div class="value">{{ stats.total_expired }}</div>
+    </div>
+    <div class="card">
+      <div class="label">New This Month</div>
+      <div class="value">{{ stats.new_this_month }}</div>
+    </div>
+    <div class="card ok">
+      <div class="label">Revenue (MTD)</div>
+      <div class="value">₹{{ "%.0f"|format(stats.revenue) }}</div>
+    </div>
+    <div class="card warn">
+      <div class="label">Pending Payments</div>
+      <div class="value">₹{{ "%.0f"|format(stats.pending) }}</div>
+    </div>
+    <div class="card">
+      <div class="label">Today Check-ins</div>
+      <div class="value">{{ stats.today_checkins }}</div>
+    </div>
+    <div class="card warn">
+      <div class="label">Expiring in 7 Days</div>
+      <div class="value">{{ stats.expiring_soon }}</div>
+    </div>
+    <div class="card warn">
+      <div class="label">Churn Risk</div>
+      <div class="value">{{ stats.churn_risk }}</div>
+      <div class="sub">No check-in in 30 days</div>
+    </div>
+  </div>
+
+  <div class="charts">
+    <div class="chart-box">
+      <h3>Daily Attendance (Last 14 Days)</h3>
+      <canvas id="attendanceChart"></canvas>
+    </div>
+    <div class="chart-box">
+      <h3>Membership Plan Distribution</h3>
+      <canvas id="planChart"></canvas>
+    </div>
+  </div>
+
+  <div class="tables">
+    <div class="chart-box">
+      <h3>Top Trainers by Sessions</h3>
+      <table>
+        <thead><tr><th>Trainer</th><th>Sessions</th></tr></thead>
+        <tbody>
+          {% for t in top_trainers %}
+          <tr><td>{{ t.name }}</td><td>{{ t.sessions }}</td></tr>
+          {% else %}
+          <tr><td colspan="2" style="color:#aaa">No sessions logged</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="chart-box">
+      <h3>Plan Distribution</h3>
+      <table>
+        <thead><tr><th>Plan</th><th>Members</th></tr></thead>
+        <tbody>
+          {% for p in plan_dist %}
+          <tr><td>{{ p.name }}</td><td>{{ p.count }}</td></tr>
+          {% else %}
+          <tr><td colspan="2" style="color:#aaa">No active members</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const attendanceData = {{ daily_attendance | tojson }};
+const planData = {{ plan_dist | tojson }};
+
+new Chart(document.getElementById('attendanceChart'), {
+  type: 'bar',
+  data: {
+    labels: attendanceData.map(d => d.date),
+    datasets: [{
+      label: 'Check-ins',
+      data: attendanceData.map(d => d.count),
+      backgroundColor: 'rgba(15,52,96,0.75)',
+      borderRadius: 6,
+    }]
+  },
+  options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+});
+
+new Chart(document.getElementById('planChart'), {
+  type: 'doughnut',
+  data: {
+    labels: planData.map(p => p.name),
+    datasets: [{
+      data: planData.map(p => p.count),
+      backgroundColor: ['#0f3460','#16213e','#e94560','#533483','#22c55e'],
+    }]
+  },
+  options: { plugins: { legend: { position: 'bottom' } } }
+});
+</script>
+</body>
+</html>
